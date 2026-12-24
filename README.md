@@ -1,0 +1,95 @@
+# PosterFy
+
+PosterFy is a lightweight, single-user publishing workspace for manually prepared content. It never generates, rewrites, or enhances user content. The app supports YouTube, LinkedIn, Instagram, Facebook, and Threads through server-side official APIs.
+
+## Stack and setup
+
+- React + Vite + TypeScript + Tailwind CSS
+- FastAPI + PyMongo `AsyncMongoClient`
+- Native MongoDB at `mongodb://127.0.0.1:27001`
+- RustFS/S3-compatible media bucket `posterfy-media` (with a local cache under `backend/uploads/` for provider upload adapters)
+- Three MongoDB collections: `connected_accounts`, `posts`, `publish_results`
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+In a second terminal:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://127.0.0.1:5173`. The frontend has only **Create Post**, **Accounts**, and **History** screens and uses a compact responsive layout.
+
+## Security and database
+
+PosterFy uses the authenticated `posterfy_user` MongoDB user with `readWrite` limited to `posterfy` and `posterfy_test`. OAuth tokens are encrypted with an independent Fernet key. No administrator credentials, provider secrets, or source-project encryption keys are exposed to the browser or committed.
+
+## OAuth callbacks
+
+PosterFy supports independent provider-specific redirect variables:
+
+```text
+YOUTUBE_REDIRECT_URI=http://127.0.0.1:8000/api/oauth/youtube/callback
+LINKEDIN_REDIRECT_URI=http://127.0.0.1:8000/api/oauth/linkedin/callback
+INSTAGRAM_REDIRECT_URI=http://127.0.0.1:8000/api/oauth/instagram/callback
+FACEBOOK_REDIRECT_URI=http://127.0.0.1:8000/api/oauth/facebook/callback
+THREADS_REDIRECT_URI=http://127.0.0.1:8000/api/oauth/threads/callback
+PUBLIC_MEDIA_BASE_URL=
+RUSTFS_ENDPOINT=http://127.0.0.1:9000
+RUSTFS_BUCKET=posterfy-media
+RUSTFS_CREDENTIALS_FILE=C:\\Users\\4004\\Downloads\\credentials.json
+```
+
+Media uploads are streamed to RustFS using the credentials file above and are served through short-lived presigned URLs. The local cache is retained for platform adapters that need a filesystem path; deleting media removes the local copy and asynchronously removes the RustFS object. The credentials file is read server-side only and must never be committed or exposed to the frontend.
+
+PosterFy applies a 30-day retention policy (`MEDIA_RETENTION_DAYS=30`). RustFS receives a bucket lifecycle rule, and the backend performs a startup cleanup of expired media, post history, and publish-result records. The actual published content on social platforms is not deleted by PosterFy.
+
+`/api/oauth/{platform}/start` returns JSON. The frontend then uses top-level `window.location.assign()`; external provider redirects are never followed by fetch/XHR. Callback state is signed and expires after ten minutes. Successful callbacks return to Accounts; provider failures remain visible as errors.
+
+Threads uses the existing `linkedinpostsai` Threads credentials when present under `THREADS_APP_ID` / `THREADS_APP_SECRET`, requests only `threads_basic` and `threads_content_publish`, exchanges short-lived codes for long-lived tokens, refreshes near-expiry tokens, and verifies the Threads profile.
+
+Read the complete console instructions in [SOCIAL_MEDIA_SETUP.md](./SOCIAL_MEDIA_SETUP.md). Existing `linkedinpostsai` ngrok callbacks were inspected read-only and were not removed or redirected.
+
+## Publishing support
+
+- YouTube: regular videos and Shorts-compatible uploads.
+- LinkedIn: text, image, and video posts.
+- Instagram: image, carousel, and Reel containers with processing polling.
+- Facebook: Page text, image, video, and Reel flows.
+- Threads: text, single image, video, and 2-20 item carousel containers with processing polling.
+
+Image/video publishing for Instagram, Facebook media, and Threads requires a real publicly reachable HTTPS `PUBLIC_MEDIA_BASE_URL`; no fake hostname or unapproved infrastructure is included.
+
+## Verification
+
+```powershell
+cd frontend
+npm run typecheck
+npm run lint
+cd ..\backend
+python -m compileall -q app tests
+python -m pytest -q
+python -m pip check
+```
+
+Latest local verification:
+
+- MongoDB authenticated CRUD and indexes: passed against `posterfy_test`.
+- Backend tests: **16 passed, 0 skipped** (including Threads OAuth, mocked text/image/video/carousel publishing, processing failure, callback handling, Meta signed-request deletion, and duplicate prevention).
+- Frontend TypeScript typecheck and ESLint: passed.
+- Backend and frontend HTTP responses: HTTP 200.
+- Headed browser: five platform choices, all three screens, media preview, disconnected validation, and responsive layouts exercised. No real social content was published.
+- Provider account connection remains dependent on developer-console callback registration, tester/login consent, and required permissions. A generated URL or provider login page is not treated as a connected account.
+
+## Constraints
+
+No AI, Docker, SQLite, Redis, RabbitMQ, scheduling, analytics, inbox, payments, or extra application screens are included.

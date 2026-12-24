@@ -1,0 +1,48 @@
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from pymongo import AsyncMongoClient, ASCENDING, DESCENDING
+from .config import MONGODB_URI, DATABASE_NAME, MEDIA_RETENTION_DAYS, UPLOADS
+from .storage import delete_file
+
+client = AsyncMongoClient(MONGODB_URI, serverSelectionTimeoutMS=3500, timeoutMS=5000)
+db = client[DATABASE_NAME]
+accounts = db["connected_accounts"]
+posts = db["posts"]
+results = db["publish_results"]
+
+async def initialize():
+    await accounts.create_index([("platform", ASCENDING), ("account_id", ASCENDING)], unique=True)
+    await accounts.create_index([("platform", ASCENDING), ("updated_at", DESCENDING)])
+    await posts.create_index([("created_at", DESCENDING)])
+    await results.create_index([("post_id", ASCENDING), ("platform", ASCENDING)], unique=True)
+    await results.create_index([("status", ASCENDING), ("updated_at", DESCENDING)])
+
+async def cleanup_expired_content():
+    cutoff = datetime.now(timezone.utc) - timedelta(days=MEDIA_RETENTION_DAYS)
+    expired = [row async for row in posts.find({"created_at": {"$lt": cutoff}}, {"_id": 0, "id": 1, "media": 1})]
+    for post in expired:
+        for media_id in post.get("media", []):
+            if Path(media_id).name != media_id:
+                continue
+            (UPLOADS / media_id).unlink(missing_ok=True)
+            try:
+                await delete_file(media_id)
+            except Exception:
+                pass
+        await results.delete_many({"post_id": post["id"]})
+        await posts.delete_one({"id": post["id"]})
+    # Also remove abandoned local cache files that are older than the retention window.
+    for path in UPLOADS.iterdir():
+        if path.is_file() and path.stat().st_mtime < cutoff.timestamp():
+            path.unlink(missing_ok=True)
+
+@asynccontextmanager
+async def lifespan(_app):
+    await initialize()
+    await cleanup_expired_content()
+    try: yield
+    finally: await client.close()
+
+async def ping():
+    return await client.admin.command("ping")

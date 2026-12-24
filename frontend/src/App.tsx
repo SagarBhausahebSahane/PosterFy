@@ -1,0 +1,74 @@
+import { useEffect, useState } from 'react'
+import { AtSign, Facebook, History, Instagram, Layers3, Linkedin, PenLine, RefreshCw, Send, X, Youtube } from 'lucide-react'
+import { api, type Account, type Platform, type Post } from './services/api'
+import CreatePost from './pages/CreatePost'
+import ConnectedAccounts from './pages/ConnectedAccounts'
+import PostHistory from './pages/PostHistory'
+
+export const platformInfo: Record<Platform, { name: string; color: string; Icon: typeof Instagram }> = {
+  youtube: { name: 'YouTube', color: '#ff0033', Icon: Youtube },
+  linkedin: { name: 'LinkedIn', color: '#0a66c2', Icon: Linkedin },
+  instagram: { name: 'Instagram', color: '#d62976', Icon: Instagram },
+  facebook: { name: 'Facebook', color: '#1877f2', Icon: Facebook },
+  threads: { name: 'Threads', color: '#161616', Icon: AtSign },
+}
+
+type Screen = 'create' | 'accounts' | 'history'
+type SystemStatus = 'checking' | 'healthy' | 'degraded'
+
+export default function App() {
+  const [screen, setScreen] = useState<Screen>('create')
+  const [accounts, setAccounts] = useState<Account[]>([])
+  const [posts, setPosts] = useState<Post[]>([])
+  const [toast, setToast] = useState('')
+  const [systemStatus, setSystemStatus] = useState<SystemStatus>('checking')
+
+  const refresh = async () => {
+    setSystemStatus('checking')
+    try {
+      const health = await api.health()
+      if (!health.ok) throw new Error('Database unavailable')
+      const [nextAccounts, nextPosts] = await Promise.all([api.accounts(), api.history()])
+      setAccounts(nextAccounts)
+      setPosts(nextPosts)
+      setSystemStatus('healthy')
+    } catch (error) {
+      setSystemStatus('degraded')
+      throw error
+    }
+  }
+  const notify = (message: string) => {
+    setToast(message)
+    window.setTimeout(() => setToast(''), 4500)
+  }
+  useEffect(() => { refresh().catch(error => notify(error instanceof Error ? error.message : 'Backend unavailable')) }, [])
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('oauth') !== 'connected') return
+    setScreen('accounts')
+    window.history.replaceState({}, '', `${window.location.pathname}#accounts`)
+    refresh().then(() => notify(`${params.get('platform') ?? 'Platform'} connected successfully.`)).catch(error => notify(error instanceof Error ? error.message : 'Could not refresh accounts'))
+  }, [])
+
+  const statusText = systemStatus === 'healthy' ? 'All systems normal' : systemStatus === 'checking' ? 'Checking services…' : 'Backend unavailable'
+  const connectedCount = accounts.filter(account => account.connected).length
+
+  return <div className="app-shell">
+    <header className="app-header">
+      <a className="brand" href="#" onClick={event => { event.preventDefault(); setScreen('create') }}><span className="brand-mark"><Send size={18} /></span>PosterFy</a>
+      <nav className="main-nav" aria-label="Main navigation">
+        <button className={screen === 'create' ? 'nav-item active' : 'nav-item'} onClick={() => setScreen('create')}><PenLine size={17} /><span>Create Post</span></button>
+        <button className={screen === 'accounts' ? 'nav-item active' : 'nav-item'} onClick={() => setScreen('accounts')}><Layers3 size={17} /><span>Accounts</span><small>{connectedCount}</small></button>
+        <button className={screen === 'history' ? 'nav-item active' : 'nav-item'} onClick={() => setScreen('history')}><History size={17} /><span>History</span></button>
+      </nav>
+      <div className="header-actions"><span className={`system-status ${systemStatus}`}><i />{statusText}</span><button className="icon-button" aria-label="Refresh" onClick={() => refresh().catch(error => notify(error instanceof Error ? error.message : 'Backend unavailable'))}><RefreshCw size={18} /></button></div>
+    </header>
+    <main className="page-content">
+      {screen === 'create' && <CreatePost accounts={accounts} onPublished={async () => { await refresh(); setScreen('history') }} notify={notify} />}
+      {screen === 'accounts' && <ConnectedAccounts accounts={accounts} onChange={refresh} notify={notify} />}
+      {screen === 'history' && <PostHistory posts={posts} onRetry={async id => { try { await api.retry(id); await refresh() } catch (error) { notify(error instanceof Error ? error.message : 'Retry failed') } }} />}
+    </main>
+    {toast && <div className="toast" role="status"><span className="toast-dot" />{toast}<button onClick={() => setToast('')} aria-label="Dismiss"><X size={16} /></button></div>}
+  </div>
+}
+
