@@ -18,11 +18,23 @@ def _client() -> Minio:
 
 def _ensure_bucket() -> None:
     client = _client()
-    if not client.bucket_exists(RUSTFS_BUCKET):
-        client.make_bucket(RUSTFS_BUCKET)
-    client.set_bucket_lifecycle(RUSTFS_BUCKET, LifecycleConfig([
-        Rule("Enabled", rule_filter=Filter(prefix=""), rule_id="posterfy-30-day-retention", expiration=Expiration(days=30))
-    ]))
+    try:
+        if not client.bucket_exists(RUSTFS_BUCKET):
+            client.make_bucket(RUSTFS_BUCKET)
+    except S3Error as error:
+        # Bucket-scoped Backblaze keys may not be allowed to list bucket metadata.
+        # The bucket is provisioned outside the app, so continue with object access.
+        if error.code not in {"AccessDenied", "Unauthorized"}:
+            raise
+    try:
+        client.set_bucket_lifecycle(RUSTFS_BUCKET, LifecycleConfig([
+            Rule("Enabled", rule_filter=Filter(prefix=""), rule_id="posterfy-30-day-retention", expiration=Expiration(days=30))
+        ]))
+    except S3Error as error:
+        # Lifecycle is also configured in Backblaze; file upload must not require
+        # bucket-admin permissions when a restricted application key is used.
+        if error.code not in {"AccessDenied", "Unauthorized", "MalformedXML"}:
+            raise
 
 
 async def put_file(path: Path, object_name: str, content_type: str) -> None:

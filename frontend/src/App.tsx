@@ -4,6 +4,7 @@ import { api, type Account, type Platform, type Post } from './services/api'
 import CreatePost from './pages/CreatePost'
 import ConnectedAccounts from './pages/ConnectedAccounts'
 import PostHistory from './pages/PostHistory'
+import Auth from './pages/Auth'
 
 export const platformInfo: Record<Platform, { name: string; color: string; Icon: typeof Instagram }> = {
   youtube: { name: 'YouTube', color: '#ff0033', Icon: Youtube },
@@ -15,6 +16,7 @@ export const platformInfo: Record<Platform, { name: string; color: string; Icon:
 
 type Screen = 'create' | 'accounts' | 'history'
 type SystemStatus = 'checking' | 'healthy' | 'degraded'
+type User = { id: string; name: string; email: string }
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('create')
@@ -22,12 +24,14 @@ export default function App() {
   const [posts, setPosts] = useState<Post[]>([])
   const [toast, setToast] = useState('')
   const [systemStatus, setSystemStatus] = useState<SystemStatus>('checking')
+  const [user, setUser] = useState<User | null>(null)
+  const [authChecked, setAuthChecked] = useState(false)
 
   const refresh = async () => {
     setSystemStatus('checking')
     try {
       const health = await api.health()
-      if (!health.ok) throw new Error('Database unavailable')
+      if (!health.ok) throw new Error(health.storage === false ? 'Media storage unavailable' : 'Database unavailable')
       const [nextAccounts, nextPosts] = await Promise.all([api.accounts(), api.history()])
       setAccounts(nextAccounts)
       setPosts(nextPosts)
@@ -42,6 +46,7 @@ export default function App() {
     window.setTimeout(() => setToast(''), 4500)
   }
   useEffect(() => { refresh().catch(error => notify(error instanceof Error ? error.message : 'Backend unavailable')) }, [])
+  useEffect(() => { api.me().then(setUser).catch(() => setUser(null)).finally(() => setAuthChecked(true)) }, [])
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     if (params.get('oauth') !== 'connected') return
@@ -53,6 +58,8 @@ export default function App() {
   const statusText = systemStatus === 'healthy' ? 'All systems normal' : systemStatus === 'checking' ? 'Checking services…' : 'Backend unavailable'
   const connectedCount = accounts.filter(account => account.connected).length
 
+  if (!authChecked) return <main className="auth-page"><div className="auth-loading">Loading PosterFy…</div></main>
+  if (!user) return <Auth mode="login" onAuthenticated={next => { setUser(next); setScreen('create'); refresh().catch(error => notify(error instanceof Error ? error.message : 'Backend unavailable')) }} />
   return <div className="app-shell">
     <header className="app-header">
       <a className="brand" href="#" onClick={event => { event.preventDefault(); setScreen('create') }}><span className="brand-mark"><Send size={18} /></span>PosterFy</a>
@@ -61,7 +68,7 @@ export default function App() {
         <button className={screen === 'accounts' ? 'nav-item active' : 'nav-item'} onClick={() => setScreen('accounts')}><Layers3 size={17} /><span>Accounts</span><small>{connectedCount}</small></button>
         <button className={screen === 'history' ? 'nav-item active' : 'nav-item'} onClick={() => setScreen('history')}><History size={17} /><span>History</span></button>
       </nav>
-      <div className="header-actions"><span className={`system-status ${systemStatus}`}><i />{statusText}</span><button className="icon-button" aria-label="Refresh" onClick={() => refresh().catch(error => notify(error instanceof Error ? error.message : 'Backend unavailable'))}><RefreshCw size={18} /></button></div>
+      <div className="header-actions"><span className="header-user">{user.name}</span><span className={`system-status ${systemStatus}`}><i />{statusText}</span><button className="icon-button" aria-label="Refresh" onClick={() => refresh().catch(error => notify(error instanceof Error ? error.message : 'Backend unavailable'))}><RefreshCw size={18} /></button><button className="button secondary logout-button" onClick={() => api.logout().then(() => setUser(null)).catch(error => notify(error instanceof Error ? error.message : 'Logout failed'))}>Logout</button></div>
     </header>
     <main className="page-content">
       {screen === 'create' && <CreatePost accounts={accounts} onPublished={async () => { await refresh(); setScreen('history') }} notify={notify} />}

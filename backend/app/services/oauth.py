@@ -23,20 +23,25 @@ def configured(platform: str) -> bool:
     client, secret = PROVIDERS[platform]["client"]()
     return bool(client and secret)
 
-def authorization_url(platform: str) -> str:
+def authorization_url(platform: str, user_id: str) -> str:
     cfg = PROVIDERS[platform]
     client, _ = cfg["client"]()
     if not client: raise RuntimeError(f"{platform} OAuth client is not configured")
-    state = _serializer().dumps({"platform": platform, "nonce": secrets.token_urlsafe(16)})
+    state = _serializer().dumps({"platform": platform, "user_id": user_id, "nonce": secrets.token_urlsafe(16)})
     params = {"client_id": client, "redirect_uri": redirect_uri(platform), "response_type": "code", "scope": cfg["scope"], "state": state}
     if platform == "youtube": params.update({"access_type": "offline", "prompt": "consent", "include_granted_scopes": "true"})
     if platform == "linkedin": params.update({"enable_extended_login": "true"})
     return cfg["authorize"] + "?" + urlencode(params)
 
 def validate_state(platform: str, state: str | None) -> bool:
-    if not state: return False
-    try: return _serializer().loads(state, max_age=600).get("platform") == platform
-    except BadSignature: return False
+    return state_payload(platform, state) is not None
+
+def state_payload(platform: str, state: str | None) -> dict | None:
+    if not state: return None
+    try:
+        payload = _serializer().loads(state, max_age=600)
+        return payload if payload.get("platform") == platform and payload.get("user_id") else None
+    except BadSignature: return None
 
 async def exchange(platform: str, code: str) -> dict:
     cfg = PROVIDERS[platform]; client_id, secret = cfg["client"]()
@@ -47,13 +52,13 @@ async def exchange(platform: str, code: str) -> dict:
         response = await client.post(cfg["token"], data={"client_id": client_id, "client_secret": secret, "code": code, "redirect_uri": redirect_uri(platform), "grant_type": "authorization_code"}, headers={"Accept": "application/json"})
     response.raise_for_status(); return response.json()
 
-async def save_account(platform: str, token: dict) -> dict:
+async def save_account(platform: str, token: dict, user_id: str) -> dict:
     access = token.get("access_token")
     if not access: raise RuntimeError("Provider did not return an access token")
     expires = datetime.now(timezone.utc) + timedelta(seconds=int(token.get("expires_in", 5184000)))
     account_id, name = await account_identity(platform, access)
-    doc = {"platform": platform, "account_id": account_id, "name": name, "access_token": encrypt_token(access), "refresh_token": encrypt_token(token.get("refresh_token")), "expires_at": expires, "status": "connected", "scopes": token.get("scope", ""), "updated_at": datetime.now(timezone.utc)}
-    await accounts.update_one({"platform": platform, "account_id": account_id}, {"$set": doc}, upsert=True)
+    doc = {"user_id": user_id, "platform": platform, "account_id": account_id, "name": name, "access_token": encrypt_token(access), "refresh_token": encrypt_token(token.get("refresh_token")), "expires_at": expires, "status": "connected", "scopes": token.get("scope", ""), "updated_at": datetime.now(timezone.utc)}
+    await accounts.update_one({"user_id": user_id, "platform": platform, "account_id": account_id}, {"$set": doc}, upsert=True)
     return {"platform": platform, "account_id": account_id, "name": name}
 
 async def account_identity(platform: str, access: str) -> tuple[str, str]:
