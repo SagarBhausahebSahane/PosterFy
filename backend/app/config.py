@@ -16,7 +16,7 @@ SESSION_TTL_SECONDS = int(os.getenv("SESSION_TTL_SECONDS", str(7 * 24 * 60 * 60)
 SESSION_COOKIE_NAME = os.getenv("SESSION_COOKIE_NAME", "posterfy_session")
 CSRF_COOKIE_NAME = os.getenv("CSRF_COOKIE_NAME", "posterfy_csrf")
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
-FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
+FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173").rstrip("/")
 OAUTH_STATE_SECRET = os.getenv("OAUTH_STATE_SECRET", "local-development-change-me")
 OAUTH_REDIRECT_BASE = os.getenv("OAUTH_REDIRECT_BASE", "http://127.0.0.1:8000/api/oauth")
 YOUTUBE_REDIRECT_URI = os.getenv("YOUTUBE_REDIRECT_URI", "")
