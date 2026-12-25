@@ -51,7 +51,13 @@ RUSTFS_CREDENTIALS_FILE=C:\\Users\\4004\\Downloads\\credentials.json
 
 Media uploads are streamed to RustFS using the credentials file above and are served through short-lived presigned URLs. The local cache is retained for platform adapters that need a filesystem path; deleting media removes the local copy and asynchronously removes the RustFS object. The credentials file is read server-side only and must never be committed or exposed to the frontend.
 
+Backblaze B2 can be used without changing application code because it provides an S3-compatible API. Set `B2_S3_ENDPOINT` to the bucket's exact region endpoint (for example `https://s3.us-east-005.backblazeb2.com`), `B2_BUCKET` to the private bucket name, `B2_APPLICATION_KEY_ID` to a Backblaze **Application Key ID** and `B2_APPLICATION_KEY` to its **Application Key**. Do not use the account ID or the master account password; those authenticate the native B2 API but are rejected by the S3 API. These values are server-side production environment variables; never put them in React code or commit them. See [Backblaze S3-compatible app keys](https://www.backblaze.com/docs/cloud-storage-s3-compatible-app-keys).
+
 PosterFy applies a 30-day retention policy (`MEDIA_RETENTION_DAYS=30`). RustFS receives a bucket lifecycle rule, and the backend performs a startup cleanup of expired media, post history, and publish-result records. The actual published content on social platforms is not deleted by PosterFy.
+
+## Authentication
+
+PosterFy requires a registered user before any account, upload, post, history, or OAuth operation is available. Passwords use Argon2id hashes and are never stored in plaintext. Login sessions use expiring HttpOnly cookies; state-changing requests also require the CSRF token sent by the frontend. Every connected account, media item, post, and publish result is scoped by the authenticated user ID.
 
 `/api/oauth/{platform}/start` returns JSON. The frontend then uses top-level `window.location.assign()`; external provider redirects are never followed by fetch/XHR. Callback state is signed and expires after ten minutes. Successful callbacks return to Accounts; provider failures remain visible as errors.
 

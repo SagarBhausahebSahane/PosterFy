@@ -4,11 +4,12 @@ import hmac
 import html
 import json
 import secrets
-from fastapi import APIRouter, Form, HTTPException, Query
+from fastapi import APIRouter, Depends, Form, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from ..config import FACEBOOK_APP_SECRET, FRONTEND_ORIGIN, INSTAGRAM_CLIENT_SECRET, THREADS_APP_SECRET
 from ..database import accounts
-from ..services.oauth import PROVIDERS, authorization_url, configured, validate_state, exchange, save_account
+from ..auth import get_current_user
+from ..services.oauth import PROVIDERS, authorization_url, configured, state_payload, exchange, save_account
 
 router = APIRouter(prefix="/api/oauth", tags=["oauth"])
 
@@ -33,16 +34,16 @@ async def _delete_meta_account(platform: str, signed_request: str) -> str:
     if platform not in {"facebook", "instagram", "threads"} or not _meta_secret(platform):
         raise HTTPException(503, "Meta deauthorization is not configured for this platform")
     payload = _meta_payload(signed_request, _meta_secret(platform))
-    await accounts.delete_many({"platform": platform})
+    await accounts.delete_many({"platform": platform, "account_id": str(payload["user_id"])})
     return str(payload["user_id"])
 
 @router.get("/{platform}/start")
-async def start(platform: str):
+async def start(platform: str, user=Depends(get_current_user)):
     if platform not in PROVIDERS: raise HTTPException(404, "Unsupported platform")
     if not configured(platform): raise HTTPException(503, f"{platform} OAuth credentials are missing")
     # Return JSON only. The frontend performs the external authorization as a
     # top-level browser navigation; fetch/XHR must never follow provider redirects.
-    return {"authorization_url": authorization_url(platform)}
+    return {"authorization_url": authorization_url(platform, user["id"])}
 
 @router.get("/{platform}/callback")
 async def callback(platform: str, code: str | None = Query(None), state: str | None = Query(None), error: str | None = Query(None)):
@@ -50,9 +51,10 @@ async def callback(platform: str, code: str | None = Query(None), state: str | N
     if error:
         safe_error = html.escape(error)
         return HTMLResponse(f"<h1>{platform} authorization failed</h1><p>{safe_error}</p><p><a href=\"{html.escape(FRONTEND_ORIGIN)}#accounts\">Return to PosterFy</a></p>", status_code=400)
-    if not validate_state(platform, state): raise HTTPException(400, "Invalid or expired OAuth state")
+    payload = state_payload(platform, state)
+    if not payload: raise HTTPException(400, "Invalid or expired OAuth state")
     if not code: raise HTTPException(400, "Authorization code missing")
-    try: account = await save_account(platform, await exchange(platform, code))
+    try: account = await save_account(platform, await exchange(platform, code), payload["user_id"])
     except Exception as exc: raise HTTPException(502, f"{platform} authorization failed: {type(exc).__name__}") from exc
     target = f"{FRONTEND_ORIGIN.rstrip('/')}/?oauth=connected&platform={platform}#accounts"
     message = html.escape(str(account['name']))
