@@ -45,8 +45,27 @@ export default function App() {
     setToast(message)
     window.setTimeout(() => setToast(''), 4500)
   }
-  useEffect(() => { refresh().catch(error => notify(error instanceof Error ? error.message : 'Backend unavailable')) }, [])
-  useEffect(() => { api.me().then(setUser).catch(() => setUser(null)).finally(() => setAuthChecked(true)) }, [])
+  useEffect(() => {
+    // Health is public; protected account/history requests must wait until the
+    // session check completes so an expected 401 is not shown as a backend outage.
+    api.health()
+      .then(result => {
+        if (!result.ok) throw new Error(result.storage === false ? 'Media storage unavailable' : 'Database unavailable')
+        setSystemStatus('healthy')
+      })
+      .catch(error => {
+        setSystemStatus('degraded')
+        notify(error instanceof Error ? error.message : 'Backend unavailable')
+      })
+
+    api.me()
+      .then(async next => {
+        setUser(next)
+        await refresh()
+      })
+      .catch(() => setUser(null))
+      .finally(() => setAuthChecked(true))
+  }, [])
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     if (params.get('oauth') !== 'connected') return
