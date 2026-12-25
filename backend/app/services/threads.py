@@ -8,6 +8,7 @@ import httpx
 
 from ..config import PUBLIC_MEDIA_BASE_URL, THREADS_API_VERSION, UPLOADS
 from ..security import decrypt_token, encrypt_token
+from ..storage import presigned_url
 
 API = "https://graph.threads.net"
 SCOPES = "threads_basic,threads_content_publish"
@@ -88,9 +89,9 @@ def _media_paths(content: dict) -> list[Path]:
     return paths
 
 
-def _public_url(path: Path) -> str:
+async def _public_url(path: Path) -> str:
     if not PUBLIC_MEDIA_BASE_URL or not PUBLIC_MEDIA_BASE_URL.lower().startswith("https://"):
-        raise RuntimeError("Threads image/video publishing requires PUBLIC_MEDIA_BASE_URL with public HTTPS media")
+        return await presigned_url(path.name)
     return f"{PUBLIC_MEDIA_BASE_URL.rstrip('/')}/{path.name}"
 
 
@@ -147,7 +148,7 @@ async def publish(account: dict, content: dict) -> dict:
             if len(paths) != 1:
                 raise RuntimeError(f"Threads {post_type.lower()} posts require exactly one media file")
             key = "image_url" if post_type == "Image" else "video_url"
-            return await _create_and_publish(client, token, {"media_type": post_type.upper(), key: _public_url(paths[0]), "text": caption})
+            return await _create_and_publish(client, token, {"media_type": post_type.upper(), key: await _public_url(paths[0]), "text": caption})
         if post_type == "Carousel":
             if not 2 <= len(paths) <= 20:
                 raise RuntimeError("Threads carousels require 2 to 20 media files")
@@ -155,7 +156,7 @@ async def publish(account: dict, content: dict) -> dict:
             for path in paths:
                 media_type = "VIDEO" if path.suffix.lower() in {".mp4", ".mov", ".webm"} else "IMAGE"
                 key = "video_url" if media_type == "VIDEO" else "image_url"
-                item = await client.post(_url("me/threads"), data={"media_type": media_type, key: _public_url(path), "is_carousel_item": "true", "access_token": token})
+                item = await client.post(_url("me/threads"), data={"media_type": media_type, key: await _public_url(path), "is_carousel_item": "true", "access_token": token})
                 _check(item)
                 child = str(item.json().get("id") or "")
                 if not child:
