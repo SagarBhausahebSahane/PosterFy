@@ -1,16 +1,16 @@
 import asyncio
 import httpx
 from ..config import UPLOADS, PUBLIC_MEDIA_BASE_URL
+from ..storage import presigned_url
 
 async def publish(account, content):
     public_base=content.get("public_media_base_url") or PUBLIC_MEDIA_BASE_URL
-    if not public_base: raise RuntimeError("Instagram publishing requires PUBLIC_MEDIA_BASE_URL with publicly reachable HTTPS media")
     base=f"https://graph.instagram.com/v22.0/{account['account_id']}"; token=account["access_token"]; media=[UPLOADS/m for m in content.get("media",[]) if (UPLOADS/m).is_file()]
     if not media: raise RuntimeError("Instagram requires image or video media")
     async with httpx.AsyncClient(timeout=120) as client:
         created=[]
         for item in media:
-            kind="IMAGE" if item.suffix.lower() in {".png",".jpg",".jpeg",".webp"} else "REELS"; payload={"access_token":token,"caption":content.get("caption", ""),"media_type":kind, "image_url":f"{public_base.rstrip('/')}/{item.name}"} if kind=="IMAGE" else {"access_token":token,"caption":content.get("caption", ""),"media_type":kind,"video_url":f"{public_base.rstrip('/')}/{item.name}"}
+            kind="IMAGE" if item.suffix.lower() in {".png",".jpg",".jpeg",".webp"} else "REELS"; media_url=f"{public_base.rstrip('/')}/{item.name}" if public_base else await presigned_url(item.name); payload={"access_token":token,"caption":content.get("caption", ""),"media_type":kind, "image_url":media_url} if kind=="IMAGE" else {"access_token":token,"caption":content.get("caption", ""),"media_type":kind,"video_url":media_url}
             response=await client.post(base+"/media",data=payload); response.raise_for_status(); container=response.json()["id"]
             for attempt in range(30):
                 status=(await client.get(f"https://graph.instagram.com/v22.0/{container}",params={"fields":"status_code","access_token":token})).json().get("status_code")

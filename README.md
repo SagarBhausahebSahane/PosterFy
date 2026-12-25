@@ -35,19 +35,18 @@ PosterFy uses the authenticated `posterfy_user` MongoDB user with `readWrite` li
 
 ## OAuth callbacks
 
-PosterFy supports independent provider-specific redirect variables:
+PosterFy derives provider callbacks from one environment base by default:
 
 ```text
-YOUTUBE_REDIRECT_URI=http://127.0.0.1:8000/api/oauth/youtube/callback
-LINKEDIN_REDIRECT_URI=http://127.0.0.1:8000/api/oauth/linkedin/callback
-INSTAGRAM_REDIRECT_URI=http://127.0.0.1:8000/api/oauth/instagram/callback
-FACEBOOK_REDIRECT_URI=http://127.0.0.1:8000/api/oauth/facebook/callback
-THREADS_REDIRECT_URI=http://127.0.0.1:8000/api/oauth/threads/callback
+OAUTH_REDIRECT_BASE=http://127.0.0.1:8000/api/oauth
+# Optional public media override; when empty, Instagram/Threads use RustFS presigned URLs.
 PUBLIC_MEDIA_BASE_URL=
 RUSTFS_ENDPOINT=http://127.0.0.1:9000
 RUSTFS_BUCKET=posterfy-media
 RUSTFS_CREDENTIALS_FILE=C:\\Users\\4004\\Downloads\\credentials.json
 ```
+
+For Render, set only `OAUTH_REDIRECT_BASE=https://posterfy-api.onrender.com/api/oauth`. The provider consoles still require each exact generated callback URL to be registered; arbitrary wildcard redirect URLs are not supported.
 
 Media uploads are streamed to RustFS using the credentials file above and are served through short-lived presigned URLs. The local cache is retained for platform adapters that need a filesystem path; deleting media removes the local copy and asynchronously removes the RustFS object. The credentials file is read server-side only and must never be committed or exposed to the frontend.
 
@@ -73,7 +72,7 @@ Read the complete console instructions in [SOCIAL_MEDIA_SETUP.md](./SOCIAL_MEDIA
 - Facebook: Page text, image, video, and Reel flows.
 - Threads: text, single image, video, and 2-20 item carousel containers with processing polling.
 
-Image/video publishing for Instagram, Facebook media, and Threads requires a real publicly reachable HTTPS `PUBLIC_MEDIA_BASE_URL`; no fake hostname or unapproved infrastructure is included.
+Instagram and Threads media containers use short-lived RustFS presigned URLs by default, so a separate public media hostname is not required. Set `PUBLIC_MEDIA_BASE_URL` only if you intentionally provide an approved public HTTPS media origin.
 
 ## Verification
 
