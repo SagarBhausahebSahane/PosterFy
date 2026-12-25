@@ -28,9 +28,13 @@ async def create_session(user_id: str) -> tuple[str, str]:
     return token, csrf
 
 def set_session_cookies(response, token: str, csrf: str) -> None:
-    options = {"max_age": SESSION_TTL_SECONDS, "httponly": True, "secure": COOKIE_SECURE, "samesite": "lax", "path": "/"}
+    # The deployed frontend and API use different origins. Secure production
+    # cookies therefore need SameSite=None for credentialed cross-origin fetches;
+    # local HTTP development keeps the safer lax default.
+    same_site = "none" if COOKIE_SECURE else "lax"
+    options = {"max_age": SESSION_TTL_SECONDS, "httponly": True, "secure": COOKIE_SECURE, "samesite": same_site, "path": "/"}
     response.set_cookie(SESSION_COOKIE_NAME, token, **options)
-    response.set_cookie(CSRF_COOKIE_NAME, csrf, max_age=SESSION_TTL_SECONDS, httponly=False, secure=COOKIE_SECURE, samesite="lax", path="/")
+    response.set_cookie(CSRF_COOKIE_NAME, csrf, max_age=SESSION_TTL_SECONDS, httponly=False, secure=COOKIE_SECURE, samesite=same_site, path="/")
 
 async def get_current_user(request: Request):
     token = request.cookies.get(SESSION_COOKIE_NAME)
