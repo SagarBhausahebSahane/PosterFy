@@ -15,6 +15,7 @@ type Media = { id: string; name: string; type: string; url: string; size: number
 
 export default function CreatePost({ accounts, onPublished, notify }: { accounts: Account[]; onPublished: () => void; notify: (message: string) => void }) {
   const [selected, setSelected] = useState<Platform[]>([])
+  const [selectedAccounts, setSelectedAccounts] = useState<Partial<Record<Platform, string[]>>>({})
   const [postTypes, setPostTypes] = useState<Partial<Record<Platform, string>>>({})
   const [title, setTitle] = useState('')
   const [caption, setCaption] = useState('')
@@ -23,7 +24,15 @@ export default function CreatePost({ accounts, onPublished, notify }: { accounts
   const [busy, setBusy] = useState(false)
   const [uploading, setUploading] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  const toggle = (platform: Platform) => setSelected(value => value.includes(platform) ? value.filter(item => item !== platform) : [...value, platform])
+  const toggle = (platform: Platform) => {
+    const available = accounts.find(item => item.platform === platform)?.accounts || []
+    setSelected(value => value.includes(platform) ? value.filter(item => item !== platform) : [...value, platform])
+    setSelectedAccounts(value => value[platform] ? (() => { const next = { ...value }; delete next[platform]; return next })() : ({ ...value, [platform]: available.map(item => item.account_id) }))
+  }
+  const toggleAccount = (platform: Platform, accountId: string) => setSelectedAccounts(value => {
+    const current = value[platform] || []
+    return { ...value, [platform]: current.includes(accountId) ? current.filter(item => item !== accountId) : [...current, accountId] }
+  })
   const addFiles = async (files: FileList | null) => {
     if (!files) return
     setUploading(true)
@@ -44,9 +53,10 @@ export default function CreatePost({ accounts, onPublished, notify }: { accounts
     if (needsVideo && !media.some(item => item.type.startsWith('video/'))) return notify('The selected format needs a video file.')
     if (needsImage && !media.some(item => item.type.startsWith('image/'))) return notify('The selected format needs an image file.')
     if (selected.some(platform => !accounts.find(account => account.platform === platform)?.connected)) return notify('Connect each selected platform before publishing.')
+    if (selected.some(platform => !(selectedAccounts[platform] || []).length)) return notify('Select at least one connected account for each platform.')
     if (selected.some(platform => postTypes[platform] === 'Carousel') && media.length < 2) return notify('Carousel posts need at least two media files.')
     setBusy(true)
-    try { await api.publish({ title, caption, platforms: selected, post_type: postTypes, media: media.map(item => item.id) }); await onPublished() } catch (error) { notify(error instanceof Error ? error.message : 'Publishing failed') } finally { setBusy(false) }
+    try { await api.publish({ title, caption, platforms: selected, post_type: postTypes, media: media.map(item => item.id), account_ids: selectedAccounts }); await onPublished() } catch (error) { notify(error instanceof Error ? error.message : 'Publishing failed') } finally { setBusy(false) }
   }
   const activeMedia = media[Math.min(previewIndex, media.length - 1)]
   const removeMedia = async (item: Media) => {
@@ -73,7 +83,7 @@ export default function CreatePost({ accounts, onPublished, notify }: { accounts
               {checked && <Check className="platform-check" size={15} />}
             </button>
           })}</div>
-          {selected.length > 0 && <div className="type-section"><h2 className="field-title">Post type</h2>{selected.map(platform => <div className="type-row" key={platform}><span>{platformInfo[platform].name}</span><div className="type-options">{types[platform].map(type => <button type="button" key={type} aria-pressed={postTypes[platform] === type} className={postTypes[platform] === type ? 'selected' : ''} onClick={() => setPostTypes(value => ({ ...value, [platform]: type }))}>{type}</button>)}</div></div>)}</div>}
+          {selected.length > 0 && <div className="type-section"><h2 className="field-title">Post type and accounts</h2>{selected.map(platform => { const destination = accounts.find(item => item.platform === platform); return <div className="type-row" key={platform}><span>{platformInfo[platform].name}</span><div className="type-options">{types[platform].map(type => <button type="button" key={type} aria-pressed={postTypes[platform] === type} className={postTypes[platform] === type ? 'selected' : ''} onClick={() => setPostTypes(value => ({ ...value, [platform]: type }))}>{type}</button>)}</div>{(destination?.accounts || []).length > 1 && <div className="account-picker" aria-label={`${platformInfo[platform].name} destination accounts`}>{(destination?.accounts || []).map(item => <label key={item.account_id}><input type="checkbox" checked={(selectedAccounts[platform] || []).includes(item.account_id)} onChange={() => toggleAccount(platform, item.account_id)} />{item.name}</label>)}</div>}</div>})}</div>}
         </section>
         <section className="panel content-panel">
           {selected.includes('youtube') && <label className="field-wrap"><span>Video title <b>Required for YouTube</b></span><input value={title} onChange={event => setTitle(event.target.value)} maxLength={100} placeholder="Add a video title" /></label>}
