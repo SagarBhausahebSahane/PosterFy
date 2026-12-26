@@ -16,6 +16,7 @@ class PublishRequest(BaseModel):
     platforms: list[str] = Field(min_length=1)
     post_type: dict[str, str] = {}
     media: list[str] = []
+    account_ids: dict[str, list[str]] = Field(default_factory=dict)
 
 class RetryRequest(BaseModel):
     platforms: list[str] | None = None

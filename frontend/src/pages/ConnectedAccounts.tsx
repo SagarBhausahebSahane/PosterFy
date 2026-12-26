@@ -6,7 +6,7 @@ import PlatformLogo from '../components/PlatformLogo'
 
 export default function ConnectedAccounts({ accounts, onChange, notify }: { accounts: Account[]; onChange: () => Promise<void>; notify: (message: string) => void }) {
   const [working, setWorking] = useState<Platform | null>(null)
-  const act = async (platform: Platform, connect: boolean) => {
+  const act = async (platform: Platform, connect: boolean, accountId?: string) => {
     setWorking(platform)
     try {
       if (connect) {
@@ -14,7 +14,7 @@ export default function ConnectedAccounts({ accounts, onChange, notify }: { acco
         window.location.assign(authorization_url)
         return
       }
-      await api.disconnect(platform)
+      await api.disconnect(platform, accountId)
       await onChange()
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Unable to update account')
@@ -31,11 +31,11 @@ export default function ConnectedAccounts({ accounts, onChange, notify }: { acco
       const busy = working === platform
       return <article className="account-row" key={platform}>
         <span className="account-logo" style={{ '--platform-color': info.color } as React.CSSProperties}><PlatformLogo platform={platform} size={24} /></span>
-        <div className="account-main"><h2>{info.name}</h2>{connected && account?.account?.name && <span>{account.account.name}</span>}</div>
+        <div className="account-main"><h2>{info.name}</h2>{connected && <div className="account-names">{(account?.accounts || []).map(item => <span key={item.account_id}>{item.name}</span>)}</div>}</div>
         <span className={connected ? 'status connected' : 'status'}><i />{connected ? 'Connected' : 'Not connected'}</span>
         <div className="account-actions">{connected ? <>
-          <button className="button secondary" aria-label={`Reconnect ${info.name}`} disabled={busy} onClick={() => void act(platform, true)}>{busy ? <LoaderCircle size={17} className="spin" /> : <RefreshCw size={17} />}Reconnect</button>
-          <button className="button secondary" aria-label={`Disconnect ${info.name}`} disabled={busy} onClick={() => void act(platform, false)}><Unplug size={17} />Disconnect</button>
+          <button className="button secondary" aria-label={`Connect another ${info.name} account`} disabled={busy} onClick={() => void act(platform, true)}>{busy ? <LoaderCircle size={17} className="spin" /> : <RefreshCw size={17} />}Add account</button>
+          {(account?.accounts || []).map(item => <button className="button secondary" key={item.account_id} aria-label={`Disconnect ${item.name}`} disabled={busy} onClick={() => void act(platform, false, item.account_id)}><Unplug size={17} />Disconnect {item.name}</button>)}
         </> : <button className="button primary" aria-label={`Connect ${info.name}`} disabled={busy} onClick={() => void act(platform, true)}>{busy ? <LoaderCircle size={17} className="spin" /> : <ArrowUpRight size={17} />}Connect</button>}</div>
       </article>
     })}</div>

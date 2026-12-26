@@ -29,7 +29,7 @@ def authorization_url(platform: str, user_id: str) -> str:
     if not client: raise RuntimeError(f"{platform} OAuth client is not configured")
     state = _serializer().dumps({"platform": platform, "user_id": user_id, "nonce": secrets.token_urlsafe(16)})
     params = {"client_id": client, "redirect_uri": redirect_uri(platform), "response_type": "code", "scope": cfg["scope"], "state": state}
-    if platform == "youtube": params.update({"access_type": "offline", "prompt": "consent", "include_granted_scopes": "true"})
+    if platform == "youtube": params.update({"access_type": "offline", "prompt": "select_account consent", "include_granted_scopes": "true"})
     if platform == "linkedin": params.update({"enable_extended_login": "true"})
     return cfg["authorize"] + "?" + urlencode(params)
 
@@ -56,10 +56,32 @@ async def save_account(platform: str, token: dict, user_id: str) -> dict:
     access = token.get("access_token")
     if not access: raise RuntimeError("Provider did not return an access token")
     expires = datetime.now(timezone.utc) + timedelta(seconds=int(token.get("expires_in", 5184000)))
+    if platform == "facebook":
+        pages = await facebook_pages(access)
+        if not pages:
+            raise RuntimeError("No Facebook Page is available for this account. Grant Page access and try again.")
+        saved = []
+        for page in pages:
+            page_token = page.get("access_token")
+            page_id = str(page.get("id") or "")
+            if not page_token or not page_id:
+                continue
+            doc = {"user_id": user_id, "platform": platform, "account_id": page_id, "page_id": page_id, "name": page.get("name", "Facebook Page"), "access_token": encrypt_token(page_token), "refresh_token": encrypt_token(token.get("refresh_token")), "expires_at": expires, "status": "connected", "scopes": token.get("scope", ""), "updated_at": datetime.now(timezone.utc)}
+            await accounts.update_one({"user_id": user_id, "platform": platform, "account_id": page_id}, {"$set": doc}, upsert=True)
+            saved.append(doc)
+        if not saved:
+            raise RuntimeError("Facebook returned no usable Page access token")
+        return {"platform": platform, "account_id": saved[0]["account_id"], "name": saved[0]["name"]}
     account_id, name = await account_identity(platform, access)
     doc = {"user_id": user_id, "platform": platform, "account_id": account_id, "name": name, "access_token": encrypt_token(access), "refresh_token": encrypt_token(token.get("refresh_token")), "expires_at": expires, "status": "connected", "scopes": token.get("scope", ""), "updated_at": datetime.now(timezone.utc)}
     await accounts.update_one({"user_id": user_id, "platform": platform, "account_id": account_id}, {"$set": doc}, upsert=True)
     return {"platform": platform, "account_id": account_id, "name": name}
+
+async def facebook_pages(access: str) -> list[dict]:
+    async with httpx.AsyncClient(timeout=20) as client:
+        response = await client.get("https://graph.facebook.com/v21.0/me/accounts", params={"fields": "id,name,access_token,tasks", "access_token": access})
+    response.raise_for_status()
+    return response.json().get("data") or []
 
 async def account_identity(platform: str, access: str) -> tuple[str, str]:
     headers = {"Authorization": f"Bearer {access}"}

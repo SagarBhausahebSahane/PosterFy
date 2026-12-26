@@ -27,7 +27,7 @@ async def register(req: RegisterRequest, response: Response):
     await users.insert_one(user)
     token, csrf = await create_session(user["id"])
     set_session_cookies(response, token, csrf)
-    return _public(user)
+    return {**_public(user), "csrf_token": csrf}
 
 @router.post("/login")
 async def login(req: LoginRequest, response: Response):
@@ -35,11 +35,16 @@ async def login(req: LoginRequest, response: Response):
     if not user or not verify_password(req.password, user.get("password_hash", "")): raise HTTPException(401, "Invalid email or password")
     token, csrf = await create_session(user["id"])
     set_session_cookies(response, token, csrf)
-    return _public(user)
+    return {**_public(user), "csrf_token": csrf}
 
 @router.get("/me")
 async def me(user=Depends(get_current_user)):
     return _public(user)
+
+@router.get("/csrf")
+async def csrf(request: Request, user=Depends(get_current_user)):
+    """Expose the session-bound CSRF token for a separate frontend origin."""
+    return {"token": request.state.session["csrf_token"]}
 
 @router.post("/logout")
 async def logout(request: Request, response: Response, user=Depends(require_csrf)):

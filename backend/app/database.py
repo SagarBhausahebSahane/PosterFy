@@ -22,7 +22,13 @@ async def initialize():
     await accounts.create_index([("user_id", ASCENDING), ("platform", ASCENDING), ("account_id", ASCENDING)], unique=True)
     await accounts.create_index([("user_id", ASCENDING), ("platform", ASCENDING), ("updated_at", DESCENDING)])
     await posts.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
-    await results.create_index([("user_id", ASCENDING), ("post_id", ASCENDING), ("platform", ASCENDING)], unique=True)
+    # Results are unique per destination account, not just per platform.
+    try:
+        await results.drop_index("user_id_1_post_id_1_platform_1")
+    except Exception:
+        pass
+    await results.update_many({"account_id": {"$exists": False}}, {"$set": {"account_id": "legacy"}})
+    await results.create_index([("user_id", ASCENDING), ("post_id", ASCENDING), ("platform", ASCENDING), ("account_id", ASCENDING)], unique=True)
     await results.create_index([("status", ASCENDING), ("updated_at", DESCENDING)])
     await media.create_index([("user_id", ASCENDING), ("id", ASCENDING)], unique=True)
     await media.create_index([("uploaded_at", ASCENDING)])
