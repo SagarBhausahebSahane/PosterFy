@@ -79,8 +79,13 @@ async def save_account(platform: str, token: dict, user_id: str) -> dict:
 
 async def facebook_pages(access: str) -> list[dict]:
     async with httpx.AsyncClient(timeout=20) as client:
-        response = await client.get("https://graph.facebook.com/v21.0/me/accounts", params={"fields": "id,name,access_token,tasks", "access_token": access})
-    response.raise_for_status()
+        response = await client.get(f"https://graph.facebook.com/{META_GRAPH_API_VERSION}/me/accounts", params={"fields": "id,name,access_token,tasks", "access_token": access})
+    if response.is_error:
+        try:
+            detail = response.json().get("error", {}).get("message")
+        except ValueError:
+            detail = None
+        raise RuntimeError(detail or f"Facebook Page lookup failed ({response.status_code})")
     return response.json().get("data") or []
 
 async def account_identity(platform: str, access: str) -> tuple[str, str]:

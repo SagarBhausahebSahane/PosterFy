@@ -55,7 +55,9 @@ async def callback(platform: str, code: str | None = Query(None), state: str | N
     if not payload: raise HTTPException(400, "Invalid or expired OAuth state")
     if not code: raise HTTPException(400, "Authorization code missing")
     try: account = await save_account(platform, await exchange(platform, code), payload["user_id"])
-    except Exception as exc: raise HTTPException(502, f"{platform} authorization failed: {type(exc).__name__}") from exc
+    except Exception as exc:
+        detail = str(exc).strip() or type(exc).__name__
+        raise HTTPException(502, f"{platform} authorization failed: {detail}") from exc
     target = f"{FRONTEND_ORIGIN.rstrip('/')}/?oauth=connected&platform={platform}#accounts"
     message = html.escape(str(account['name']))
     return HTMLResponse(f"<h1>{platform} connected</h1><p>{message}</p><p>Returning to PosterFy…</p><script>window.location.replace({json.dumps(target)})</script>")
