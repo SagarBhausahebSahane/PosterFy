@@ -11,7 +11,7 @@ PROVIDERS = {
     "youtube": {"authorize": "https://accounts.google.com/o/oauth2/v2/auth", "token": "https://oauth2.googleapis.com/token", "client": lambda: (YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET), "scope": "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"},
     "linkedin": {"authorize": "https://www.linkedin.com/oauth/v2/authorization", "token": "https://www.linkedin.com/oauth/v2/accessToken", "client": lambda: (LINKEDIN_CLIENT_ID, LINKEDIN_CLIENT_SECRET), "scope": "openid profile w_member_social"},
     "instagram": {"authorize": "https://www.instagram.com/oauth/authorize", "token": "https://api.instagram.com/oauth/access_token", "client": lambda: (INSTAGRAM_CLIENT_ID, INSTAGRAM_CLIENT_SECRET), "scope": "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights"},
-    "facebook": {"authorize": f"https://www.facebook.com/{META_GRAPH_API_VERSION}/dialog/oauth", "token": "https://graph.facebook.com/oauth/access_token", "client": lambda: (FACEBOOK_APP_ID, FACEBOOK_APP_SECRET), "scope": "pages_show_list,pages_read_engagement,pages_manage_posts"},
+    "facebook": {"authorize": f"https://www.facebook.com/{META_GRAPH_API_VERSION}/dialog/oauth", "token": "https://graph.facebook.com/oauth/access_token", "client": lambda: (FACEBOOK_APP_ID, FACEBOOK_APP_SECRET), "scope": "pages_show_list,pages_read_engagement,pages_manage_posts,pages_manage_metadata,business_management"},
     "threads": {"authorize": "https://threads.net/oauth/authorize", "token": "https://graph.threads.net/oauth/access_token", "client": lambda: (THREADS_APP_ID, THREADS_APP_SECRET), "scope": "threads_basic,threads_content_publish"},
 }
 
