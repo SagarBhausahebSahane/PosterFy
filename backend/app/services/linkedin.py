@@ -22,5 +22,13 @@ async def publish(account, content):
     async with httpx.AsyncClient(timeout=60) as client:
         if media:
             urn=await (_upload_image(client,account,media) if media.suffix.lower() in {".png",".jpg",".jpeg",".webp"} else _upload_video(client,account,media)); body["content"]={"media":{"id":urn}}
-        response=await client.post("https://api.linkedin.com/rest/posts",headers=headers,json=body); response.raise_for_status(); remote=response.headers.get("x-restli-id", response.json().get("id", ""))
+        response=await client.post("https://api.linkedin.com/rest/posts",headers=headers,json=body); response.raise_for_status()
+        remote=response.headers.get("x-restli-id", "")
+        if not remote:
+            try:
+                remote=response.json().get("id", "")
+            except ValueError:
+                remote=""
+        if not remote:
+            raise RuntimeError("LinkedIn did not return a post id")
     return {"status":"published","id":remote,"url":f"https://www.linkedin.com/feed/update/{remote}/"}
