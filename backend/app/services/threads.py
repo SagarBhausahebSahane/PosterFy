@@ -10,8 +10,19 @@ from ..config import PUBLIC_MEDIA_BASE_URL, THREADS_API_VERSION, UPLOADS
 from ..security import decrypt_token, encrypt_token
 from ..storage import presigned_url
 
-API = "https://graph.threads.net"
+API = "https://graph.threads.com"
 SCOPES = "threads_basic,threads_content_publish"
+
+
+def _raise_provider_error(response: httpx.Response, operation: str) -> None:
+    if not response.is_error:
+        return
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = {}
+    detail = payload.get("error_message") or payload.get("message") or payload.get("error", {}).get("message")
+    raise RuntimeError(f"Threads {operation} failed ({response.status_code}): {detail or 'provider returned an error'}")
 
 
 def _url(path: str) -> str:
@@ -27,7 +38,7 @@ async def exchange_code(code: str, client_id: str, client_secret: str, redirect_
             "grant_type": "authorization_code",
             "redirect_uri": redirect_uri,
         })
-        short_response.raise_for_status()
+        _raise_provider_error(short_response, "short-lived token exchange")
         short = short_response.json()
         access = short.get("access_token")
         if not access:
@@ -37,7 +48,7 @@ async def exchange_code(code: str, client_id: str, client_secret: str, redirect_
             "client_secret": client_secret,
             "access_token": access,
         })
-        long_response.raise_for_status()
+        _raise_provider_error(long_response, "long-lived token exchange")
         long = long_response.json()
     if not long.get("access_token"):
         raise RuntimeError("Threads did not return a long-lived access token")
