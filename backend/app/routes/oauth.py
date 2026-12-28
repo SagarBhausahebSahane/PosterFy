@@ -60,6 +60,7 @@ async def callback(platform: str, code: str | None = Query(None), state: str | N
         raise HTTPException(502, f"{platform} authorization failed: {detail}") from exc
     target = f"{FRONTEND_ORIGIN.rstrip('/')}/?oauth=connected&platform={platform}#accounts"
     message = html.escape(str(account['name']))
+    message += f"</p><script>if (window.opener && !window.opener.closed) {{ window.opener.postMessage({{source:'posterfy-oauth',status:'connected',platform:{json.dumps(platform)}}}, {json.dumps(FRONTEND_ORIGIN)}); window.close(); }}</script><p>"
     return HTMLResponse(f"<h1>{platform} connected</h1><p>{message}</p><p>Returning to PosterFy…</p><script>window.location.replace({json.dumps(target)})</script>")
 
 @router.post("/meta/deauthorize")

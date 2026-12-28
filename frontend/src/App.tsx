@@ -73,6 +73,16 @@ export default function App() {
     window.history.replaceState({}, '', `${window.location.pathname}#accounts`)
     refresh().then(() => notify(`${params.get('platform') ?? 'Platform'} connected successfully.`)).catch(error => notify(error instanceof Error ? error.message : 'Could not refresh accounts'))
   }, [])
+  useEffect(() => {
+    const apiOrigin = new URL(import.meta.env.VITE_API_BASE_URL || window.location.origin, window.location.origin).origin
+    const onOAuthMessage = (event: MessageEvent) => {
+      if (event.origin !== apiOrigin || event.data?.source !== 'posterfy-oauth' || event.data?.status !== 'connected') return
+      setScreen('accounts')
+      refresh().then(() => notify(`${event.data.platform ?? 'Platform'} connected successfully.`)).catch(error => notify(error instanceof Error ? error.message : 'Could not refresh accounts'))
+    }
+    window.addEventListener('message', onOAuthMessage)
+    return () => window.removeEventListener('message', onOAuthMessage)
+  }, [])
 
   const statusText = systemStatus === 'healthy' ? 'All systems normal' : systemStatus === 'checking' ? 'Checking services…' : 'Backend unavailable'
   const connectedCount = accounts.filter(account => account.connected).length

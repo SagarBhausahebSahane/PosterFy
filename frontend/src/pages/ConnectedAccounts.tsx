@@ -10,8 +10,10 @@ export default function ConnectedAccounts({ accounts, onChange, notify }: { acco
     setWorking(platform)
     try {
       if (connect) {
+        const authWindow = window.open('about:blank', '_blank')
         const { authorization_url } = await api.connect(platform)
-        window.location.assign(authorization_url)
+        if (authWindow) authWindow.location.href = authorization_url
+        else window.location.assign(authorization_url)
         return
       }
       await api.disconnect(platform, accountId)
